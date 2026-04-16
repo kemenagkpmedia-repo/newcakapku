@@ -1,0 +1,123 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid}
+// Fields:
+//   - uid: string (required)
+//   - name: string (required)
+//   - email: string (required, email format)
+//   - role: string (required, 'pegawai', 'kasi', 'kasatker', 'kakan', 'admin')
+//   - department: string (optional)
+//   - nip: string (optional)
+//
+// Collection: skps
+// Document ID: {skpId}
+// Fields:
+//   - userId: string (required)
+//   - userName: string (optional)
+//   - year: number (required)
+//   - status: string (required, 'draft', 'pending', 'approved', 'rejected')
+//   - rhk: list (required)
+//   - reviewerId: string (optional)
+//   - reviewNote: string (optional)
+//
+// Collection: activities
+// Document ID: {activityId}
+// Fields:
+//   - userId: string (required)
+//   - date: timestamp (required)
+//   - skpId: string (required)
+//   - ikId: string (required)
+//   - skId: string (required)
+//   - description: string (required)
+//   - proofUrl: string (optional)
+//   - status: string (required, 'pending', 'approved', 'rejected')
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "kpbimasislam@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isSupervisor() {
+      let role = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+      return isAuthenticated() && (role in ['kasi', 'kasatker', 'kakan', 'admin']);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role']) &&
+             data.uid is string && data.uid.size() > 0 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             isValidEmail(data.email) &&
+             data.role in ['pegawai', 'kasi', 'kasatker', 'kakan', 'admin'];
+    }
+
+    function isValidSKP(data) {
+      return data.keys().hasAll(['userId', 'year', 'status', 'rhk']) &&
+             data.userId is string &&
+             data.year is number &&
+             data.status in ['draft', 'pending', 'approved', 'rejected'] &&
+             data.rhk is list;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['userId', 'date', 'skpId', 'ikId', 'skId', 'description', 'status']) &&
+             data.userId is string &&
+             data.date is timestamp &&
+             data.description is string && data.description.size() < 2000 &&
+             data.status in ['pending', 'approved', 'rejected'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && (isOwner(uid) || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (isOwner(uid) || isAdmin());
+    }
+
+    match /skps/{skpId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.userId) || isSupervisor());
+      allow create: if isAuthenticated() && isValidSKP(request.resource.data) && (isOwner(request.resource.data.userId) || isAdmin());
+      allow update: if isAuthenticated() && isValidSKP(request.resource.data) && (isOwner(resource.data.userId) || isSupervisor());
+      allow delete: if isAdmin();
+    }
+
+    match /activities/{activityId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.userId) || isSupervisor());
+      allow create: if isAuthenticated() && isValidActivity(request.resource.data) && (isOwner(request.resource.data.userId) || isAdmin());
+      allow update: if isAuthenticated() && isValidActivity(request.resource.data) && (isOwner(resource.data.userId) || isSupervisor());
+      allow delete: if isAdmin() || (isOwner(resource.data.userId) && resource.data.status == 'pending');
+    }
+  }
+}

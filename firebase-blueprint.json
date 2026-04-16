@@ -1,0 +1,74 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Pegawai Kementerian Agama",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["pegawai", "kasi", "kasatker", "kakan", "admin"] },
+        "department": { "type": "string" },
+        "nip": { "type": "string" }
+      },
+      "required": ["uid", "name", "email", "role"]
+    },
+    "SKP": {
+      "title": "SKP",
+      "description": "Sasaran Kinerja Pegawai Tahunan",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "year": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "pending", "approved", "rejected"] },
+        "reviewerId": { "type": "string" },
+        "reviewNote": { "type": "string" },
+        "rhk": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "type": { "type": "string", "enum": ["IK", "SK"] },
+              "parentId": { "type": "string" }
+            }
+          }
+        }
+      },
+      "required": ["userId", "year", "status"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Catatan Aktivitas Harian/Bulanan",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "skpId": { "type": "string" },
+        "ikId": { "type": "string" },
+        "skId": { "type": "string" },
+        "description": { "type": "string" },
+        "proofUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] }
+      },
+      "required": ["userId", "date", "skpId", "ikId", "skId", "description"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "Profil pengguna"
+    },
+    "/skps/{skpId}": {
+      "schema": "SKP",
+      "description": "Data SKP tahunan"
+    },
+    "/activities/{activityId}": {
+      "schema": "Activity",
+      "description": "Catatan kinerja harian"
+    }
+  }
+}
